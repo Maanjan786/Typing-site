@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Typing Studio</title>
+<meta name="claude:search" content="A typing speed test. Pick or add a paragraph, choose a duration, type it, and see net WPM and accuracy with a saved results log. Blue sidebar, light green workspace.">
+<style>
+:root{--bg:#e2f0d9;--card:#f4f9f2;--paper:#fff;--ink:#1f2933;--line:#bcd9b4;--navy:#1e3a8a;--blue:#2563eb;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+:root.dark{--bg:#101820;--card:#17222c;--paper:#1d2a36;--ink:#d8dee6;--line:#31424f;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px "Segoe UI",system-ui,sans-serif}
+header{background:linear-gradient(90deg,#111a30,var(--navy));color:#fff;padding:14px 20px;font-weight:700;border-bottom:2px solid #38bdf8}
+main{display:flex;flex-wrap:wrap;gap:16px;padding:16px}
+.col{flex:1 1 520px;min-width:0}aside{flex:0 1 220px;background:var(--navy);color:#fff;padding:16px;border-radius:8px}
+aside label{display:block;margin:12px 0}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+h2{font-size:17px;margin:0 0 10px}
+button,select,textarea{font:inherit;border:1px solid var(--line);border-radius:5px;padding:8px 14px;background:var(--paper);color:var(--ink);cursor:pointer}
+.go{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:700}.red{background:#dc2626;color:#fff}
+#list{max-height:260px;overflow:auto;background:var(--paper);border:1px solid var(--line)}
+#list div{padding:10px 14px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+#list div.on{background:var(--blue);color:#fff;font-weight:700}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}.row .go{margin-left:auto}
+textarea{width:100%;cursor:text}
+table{width:100%;border-collapse:collapse;background:var(--paper)}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+.scroll{max-height:220px;overflow:auto}
+#test{padding:16px}#bar{background:var(--navy);color:#fff;padding:12px;border-radius:8px;display:flex;gap:20px;align-items:center}
+#time{font:700 28px Consolas,monospace;border:2px solid #38bdf8;border-radius:5px;padding:4px 18px}
+#text{background:var(--paper);border:1px solid var(--line);border-radius:8px;margin:12px 0;padding:18px;height:55vh;overflow:auto;font-size:21px;line-height:1.9;position:relative;user-select:none}
+#text span{padding:2px 3px;border-radius:3px}#text .ok{color:#16a34a}#text .bad{color:#dc2626;text-decoration:underline}
+#text .now{outline:1px dashed var(--blue)}#text.hl .now{background:#fde047;color:#111}
+#in{text-align:center;font-size:20px}[hidden]{display:none!important}
+button:disabled{opacity:.5;cursor:default}#result{text-align:center}#result h1{color:#16a34a}
+.cards{display:flex;flex-wrap:wrap;gap:16px;justify-content:center}.card{width:170px;padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.card svg{width:80px;transform:rotate(-90deg);fill:none;stroke:var(--line);stroke-width:3}.card .arc{stroke:var(--blue)}.card b{display:block;font-size:26px;color:var(--blue);margin:8px}
+</style></head><body>
+<header style="display:flex;justify-content:space-between;align-items:center">Typing Studio<button id="mode">Dark mode on / off</button></header>
+<main id="home">
+<div class="col">
+<section><h2>Select a paragraph</h2><div id="list"></div>
+<div class="row"><button id="add">Add paragraph</button><button id="del">Delete selected</button></div>
+<div id="form" hidden><textarea id="new" rows="4" placeholder="Paste or type your paragraph here"></textarea><button id="save">Save paragraph</button></div></section>
+<section><h2>Test settings</h2><div class="row">Duration <select id="dur"><option value="1">1 min</option><option value="3" selected>3 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="20">20 min</option><option value="0">Unlimited</option></select><button class="go" id="start">Start test</button></div></section>
+<section><h2>Completed tests</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Paragraph</th><th>Net speed</th><th>Accuracy</th></tr></thead><tbody id="log"></tbody></table></div></section>
+</div>
+<aside><strong>Options</strong>
+<label><input type="checkbox" id="back" checked> Enable Backspace</label>
+<label><input type="checkbox" id="hl" checked> Word highlights</label>
+<label><input type="checkbox" id="snd" checked> Error sound</label>
+<label><input type="checkbox" id="dark"> Dark mode</label></aside>
+</main>
+<div id="test" hidden>
+<div id="bar"><div id="time"></div><div id="live">Start typing to begin the timer</div></div>
+<div id="text"></div>
+<textarea id="in" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type here, press Space after each word"></textarea>
+<div class="row"><button class="red" id="end">End test</button><button id="cancel">Cancel test</button></div>
+<section id="result" hidden></section>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const base=["Science has changed the way people live and travel. In the past, a journey of a few hundred miles could take many weeks, and travellers faced heat, cold, hunger and danger on the road. Today, trains, cars and aeroplanes carry us across continents in a matter of hours. News that once took months to arrive now reaches us in seconds. Doctors can treat diseases that were once thought to be without any cure. Farmers grow more food with better seeds and machines. Yet science is only a tool. It can build or destroy, depending on how we use it. We must therefore use our knowledge with wisdom, care and a sense of duty towards others.", "Corruption is a serious social problem that affects every part of national life. It weakens public institutions, wastes money meant for schools and hospitals, and damages the trust of ordinary citizens. When jobs are given through favour instead of merit, talented young people lose hope. When officials accept bribes, honest work is delayed and the poor suffer the most. Laws alone cannot remove this evil. We need strict accountability, fair salaries, simple procedures and open records. Above all, we need a change of heart. Every person should refuse to give or take a bribe, because a clean society begins with the choices of its own people.", "Dear Sir, with reference to your advertisement in the daily newspaper, we are pleased to submit our quotation for the supply of office stationery. Our firm has been serving schools, banks and government departments for more than ten years. We offer paper, files, registers, pens and printer supplies of good quality at reasonable rates. All goods will be delivered to your office within seven days of receiving your written order. Payment may be made by cheque within thirty days of delivery. Our price list and terms are enclosed for your consideration. We assure you of our best services and look forward to your early reply. Yours faithfully.", "Education is the foundation of a strong nation. It teaches people to think clearly, respect others and solve problems. A good school does much more than prepare students for examinations. It builds character, encourages curiosity and shows children how to work together. Teachers play a central role in this task, for their words and actions stay with their pupils for many years. Parents also share the duty by providing a calm place to study and taking interest in daily lessons. A country that invests in its schools invests in its own future, because educated citizens can earn a living, protect their rights and serve their community.", "The market was busy from early morning. Shopkeepers lifted their shutters, swept the pavement and arranged baskets of fresh vegetables in neat rows. The smell of hot bread and strong tea filled the narrow street. Children followed their parents, pointing at sweets and toys, while porters pushed heavy carts through the crowd. An old cobbler sat in his usual corner, mending shoes and sharing the news with anyone who stopped to listen. By noon the sun was high and the noise grew louder. Buyers argued politely over prices, and sellers called out their best offers. In the evening the lamps were lit, and the tired traders counted their earnings.", "Time is one of the most precious things we have. Money that is lost can be earned again, but a wasted hour never returns. People who succeed are not always the cleverest; often they are simply the ones who use their days well. A simple plan can help greatly. Write down the important tasks each morning and finish the hardest one first. Avoid putting work off until tomorrow, because small delays soon become large burdens. Rest is also necessary, for a tired mind makes many mistakes. When we respect time, we complete our duties calmly and still find room for family, friends, exercise and the hobbies that bring us joy."];
+const old=["Science has changed the way people travel. In the past, a journey of a few hundred miles could take many weeks. Today, trains, cars and aeroplanes carry us across continents in a matter of hours.", "Corruption is a serious social problem. It weakens public institutions, wastes money meant for schools and hospitals, and damages the trust of ordinary citizens. Honest leadership and strict accountability are needed to reduce it.", "Dear Sir, with reference to your advertisement, we are pleased to submit our quotation for the supply of office stationery. We assure you of good quality and timely delivery. We look forward to your order.", "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump!", "Education is the foundation of a strong nation. It teaches people to think clearly, respect others and solve problems. A country that invests in its schools invests in its own future.", "Trees give us shade, fruit and clean air. They hold the soil together and reduce the risk of floods. Every family can help the environment by planting a few trees and caring for them.", "Computers have become a part of daily life. We use them to write letters, keep records, learn new skills and talk to friends far away. Good typing speed saves both time and effort.", "Regular exercise keeps the body fit and the mind fresh. A short walk in the morning, a balanced diet and enough sleep can make a great difference to our health.", "The market was busy from early morning. Shopkeepers arranged baskets of fresh vegetables, children followed their parents, and the smell of hot bread filled the narrow street.", "Time is one of the most precious things we have. Money that is lost can be earned again, but a wasted hour never returns. Plan your day and finish important work first."];
+let mine=get('ts_mine',get('ts_p',[]).filter(p=>!old.includes(p))),paras=[...base,...mine];
+let log=get('ts_l',[]),sel=0,words,i,good,typed,right,begun,timer,limit,done,audio,okw,badw,miss;
+function draw(){
+ $('list').replaceChildren(...paras.map((p,n)=>{const d=document.createElement('div');d.textContent=`Paragraph #${n+1}${n<base.length?'':' (yours)'}: ${p}`;d.className=n==sel?'on':'';d.onclick=()=>{sel=n;draw()};return d}));
+ $('log').replaceChildren(...log.map(r=>{const tr=document.createElement('tr');r.forEach(v=>tr.insertCell().textContent=v);return tr}));
+ $('del').disabled=sel<base.length;
+ if(!log.length)$('log').innerHTML='<tr><td colspan="4">No results yet. Finish a test to see it here.</td></tr>';
+}
+$('add').onclick=()=>$('form').hidden=!$('form').hidden;
+$('save').onclick=()=>{const t=$('new').value.trim().replace(/\s+/g,' ');if(!t)return;mine.push(t);put('ts_mine',mine);sel=paras.push(t)-1;$('new').value='';$('form').hidden=true;draw()};
+$('del').onclick=()=>{const b=$('del');if(sel<base.length)return;if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Click again to delete';setTimeout(()=>{delete b.dataset.ok;b.textContent='Delete selected'},3000);return}mine.splice(sel-base.length,1);paras.splice(sel,1);put('ts_mine',mine);sel=0;delete b.dataset.ok;b.textContent='Delete selected';draw()};
+$('dark').onchange=e=>{document.documentElement.classList.toggle('dark',e.target.checked);put('ts_d',e.target.checked)};
+if(get('ts_d',false)){$('dark').checked=true;document.documentElement.classList.add('dark')}
+const clock=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
+function start(){
+ clearInterval(timer);words=paras[sel].split(/\s+/);i=good=typed=right=okw=badw=0;miss={};play(true);begun=null;done=false;limit=$('dur').value*60;
+ $('text').className=$('hl').checked?'hl':'';
+ $('text').replaceChildren(...words.flatMap(w=>{const s=document.createElement('span');s.textContent=w;return[s,' ']}));
+ $('text').children[0].className='now';$('time').textContent=clock(limit);$('live').textContent='Start typing to begin the timer';
+ $('home').hidden=true;$('test').hidden=false;$('result').hidden=true;$('end').hidden=false;$('in').disabled=false;$('in').value='';$('text').scrollTop=0;$('in').focus();
+}
+function stats(){const min=Math.max((Date.now()-begun)/60000,1/60);return{wpm:Math.round(good/5/min),gross:Math.round(typed/5/min),acc:typed?Math.round(right/typed*100):0}}
+function tick(){const s=(Date.now()-begun)/1000;$('time').textContent=clock(limit?Math.ceil(Math.max(limit-s,0)):s);const t=stats();$('live').textContent=`${t.wpm} WPM, ${t.acc}% accuracy`;if(limit&&s>=limit)finish()}
+function score(v){const w=words[i];typed+=Math.max(v.length,w.length)+1;for(let k=0;k<w.length;k++)if(v[k]===w[k])right++;right++;if(v===w){good+=w.length+1;okw++}else{badw++;for(let k=0;k<w.length;k++)if(v[k]!==w[k])miss[w[k]]=(miss[w[k]]||0)+1}}
+function play(on){['bar','text','in','end','cancel'].forEach(x=>$(x).hidden=!on)}
+function beep(){if(!$('snd').checked)return;try{audio=audio||new AudioContext();const o=audio.createOscillator(),g=audio.createGain();g.gain.value=.08;o.frequency.value=220;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.1)}catch{}}
+$('in').onkeydown=e=>{if(e.key=='Backspace'&&!$('back').checked)e.preventDefault();if(e.key=='Enter'){e.preventDefault();next()}};
+$('in').onpaste=$('in').ondrop=e=>e.preventDefault();
+let last=0;
+$('in').oninput=()=>{
+ if(done)return;let v=$('in').value;
+ if(!begun&&v.trim()){begun=Date.now();timer=setInterval(tick,250)}
+ if(/\s$/.test(v))return next();
+ const wrong=!words[i].startsWith(v);if(wrong&&v.length>last)beep();last=v.length;
+};
+function next(){
+ const v=$('in').value.trim();$('in').value='';last=0;if(!v||done)return;
+ const s=$('text').children;score(v);s[i].className=v===words[i]?'ok':'bad';if(v!==words[i])beep();
+ if(++i==words.length){if(!limit)return finish();paras[sel].split(/\s+/).forEach(w=>{words.push(w);const e=document.createElement('span');e.textContent=w;$('text').append(e,' ')})}
+ s[i].className='now';$('text').scrollTop=s[i].offsetTop-60;
+}
+function finish(){
+ if(done)return;if(!begun){home();return}
+ const v=$('in').value.trim();
+ // count an unfinished last word only if what was typed is correct so far
+ if(v&&i<words.length){const ok=words[i].startsWith(v);typed+=v.length;if(ok){right+=v.length;good+=v.length}}
+ done=true;clearInterval(timer);const t=stats();
+ log.unshift([new Date().toLocaleDateString(),'Paragraph #'+(sel+1),t.wpm+' WPM',t.acc+'%']);put('ts_l',log);
+ $('in').disabled=true;play(false);
+ const min=Math.max((Date.now()-begun)/60000,1/60),kph=Math.round(typed/min*60);
+ const card=(f,val,name)=>`<div class="card"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="arc" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${Math.min(f,1)*100} 100"/></svg><b>${val}</b>${name}</div>`;
+ const keys=Object.entries(miss).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,n])=>`<kbd>${k.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</kbd> ${n}`).join(' &nbsp; ')||'No problem keys. Well done!';
+ $('result').hidden=false;$('result').innerHTML=`<h1>Test completed</h1><div class="cards">${card(t.gross/100,t.gross,'Gross speed (WPM)')}${card(t.wpm/100,t.wpm,'Net speed (WPM)')}${card(kph/30000,kph,'Key hits (KPH)')}${card(t.acc/100,t.acc+'%','Accuracy rate')}${card(okw/(okw+badw||1),okw+' / '+badw,'Correct / wrong words')}</div><p><button id="pk">View problem keys</button></p><p id="keys" hidden>${keys}</p><p><button class="go" id="ret">Return to selection board</button></p>`;
+ $('pk').onclick=()=>$('keys').hidden=!$('keys').hidden;$('ret').onclick=home;scrollTo(0,0);
+}
+function home(){clearInterval(timer);done=true;$('test').hidden=true;$('home').hidden=false;draw()}
+$('mode').onclick=()=>$('dark').click();$('start').onclick=start;$('end').onclick=finish;$('cancel').onclick=home;
+draw();
+</script></body></html>
